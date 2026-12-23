@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OjaLink Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="row" style="align-items:center; margin-bottom:12px;">
+      <h1 style="margin:0;">Seller Dashboard</h1>
+      <button class="btn-outline btn-small" id="logoutBtn" style="width:auto;">Log out</button>
+    </div>
+
+    <div id="message"></div>
+
+    <!-- SHARE SECTION -->
+    <div class="card">
+      <h2>Your Shop Link & QR</h2>
+      <p class="muted" id="shopLinkText">Loading...</p>
+      <a id="openShopBtn" class="btn btn-outline" target="_blank">Open My Shop Page</a>
+      <div class="qr-box">
+        <canvas id="qrCanvas"></canvas>
+        <div>
+          <button class="btn-small" id="downloadQrBtn">Download QR</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHOP SETTINGS -->
+    <div class="card">
+      <h2>Shop & Payment Settings</h2>
+
+      <label>Shop Name</label>
+      <input id="shop_name">
+
+      <label>Shop Link Slug (no spaces, e.g. desmond-phones)</label>
+      <input id="slug">
+
+      <label>WhatsApp Number (e.g. 08012345678 or 2348012345678)</label>
+      <input id="whatsapp_number">
+
+      <h3 style="margin-top:18px;">Payment Options</h3>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="show_bank">
+        <label for="show_bank" style="margin:0;">Show Bank Transfer Details</label>
+      </div>
+      <label>Bank Name</label>
+      <input id="bank_name" placeholder="e.g. GTBank">
+      <label>Account Number</label>
+      <input id="account_number" placeholder="0123456789">
+      <label>Account Name</label>
+      <input id="account_name" placeholder="Desmond Ayodele">
+
+      <div class="toggle-row">
+        <input type="checkbox" id="show_link">
+        <label for="show_link" style="margin:0;">Show Online Payment Link</label>
+      </div>
+      <label>Paystack / Flutterwave Link</label>
+      <input id="payment_link" placeholder="https://paystack.shop/...">
+
+      <div class="toggle-row">
+        <input type="checkbox" id="show_pickup">
+        <label for="show_pickup" style="margin:0;">Show Pickup / Delivery Info</label>
+      </div>
+      <label>Pickup / Delivery Instructions</label>
+      <textarea id="pickup_note" placeholder="e.g. Pickup at Ikeja Computer Village, Mon–Sat 9am–6pm. Delivery in Lagos ₦2,000."></textarea>
+
+      <button id="saveShopBtn">Save Shop Settings</button>
+    </div>
+
+    <!-- ADD PRODUCT -->
+    <div class="card">
+      <h2>Add Product</h2>
+      <label>Product Name</label>
+      <input id="p_name" placeholder="e.g. 20W Fast Charger">
+
+      <label>Price (₦)</label>
+      <input id="p_price" type="number" placeholder="5000">
+
+      <label>Description (optional)</label>
+      <textarea id="p_desc" placeholder="Short details about the item"></textarea>
+
+      <label>Product Photo (optional)</label>
+      <input id="p_file" type="file" accept="image/*">
+
+      <button id="addProductBtn">Add Product</button>
+    </div>
+
+    <!-- PRODUCT LIST -->
+    <div class="card">
+      <h2>Your Products</h2>
+      <div id="productList">Loading...</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const supabase = window.supabase.createClient(
+      window.OJALINK_CONFIG.SUPABASE_URL,
+      window.OJALINK_CONFIG.SUPABASE_KEY
+    );
+
+    let currentUser = null;
+    let currentShop = null;
+    const message = document.getElementById('message');
+
+    function showMessage(text, isError = false) {
+      message.innerHTML = `<div class="notice ${isError ? 'notice-error' : 'notice-success'}">${text}</div>`;
+      setTimeout(() => { message.innerHTML = ''; }, 4000);
+    }
+
+    function formatNaira(num) {
+      return '₦' + Number(num || 0).toLocaleString('en-NG');
+    }
+
+    async function init() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        window.location.href = 'index.html';
+        return;
+      }
+      currentUser = session.user;
+
+      // Load shop or create one if missing
+      let { data: shop, error } = await supabase
+        .from('shops')
+        .select('*')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+
+      if (error) {
+        showMessage(error.message, true);
+        return;
+      }
+
+      if (!shop) {
+        const fallbackSlug = 'shop-' + currentUser.id.slice(0, 6);
+        const { data: created, error: createErr } = await supabase
+          .from('shops')
+          .insert({ id: currentUser.id, shop_name: 'My Shop', slug: fallbackSlug })
+          .select()
+          .single();
+        if (createErr) {
+          showMessage(createErr.message, true);
+          return;
+        }
+        shop = created;
+      }
+
+      currentShop = shop;
+      fillShopForm(shop);
+      updateShareBox(shop);
+      loadProducts();
+    }
+
+    function fillShopForm(shop) {
+      document.getElementById('shop_name').value = shop.shop_name || '';
+      document.getElementById('slug').value = shop.slug || '';
+      document.getElementById('whatsapp_number').value = shop.whatsapp_number || '';
+      document.getElementById('bank_name').value = shop.bank_name || '';
+      document.getElementById('account_number').value = shop.account_number || '';
+      document.getElementById('account_name').value = shop.account_name || '';
+      document.getElementById('payment_link').value = shop.payment_link || '';
+      document.getElementById('pickup_note').value = shop.pickup_note || '';
+      document.getElementById('show_bank').checked = shop.show_bank !== false;
+      document.getElementById('show_link').checked = !!shop.show_link;
+      document.getElementById('show_pickup').checked = shop.show_pickup !== false;
+    }
+
+    function updateShareBox(shop) {
+      const url = `${window.location.origin}/shop/${shop.slug}`;
+      document.getElementById('shopLinkText').textContent = url;
+      document.getElementById('openShopBtn').href = url;
+
+      const canvas = document.getElementById('qrCanvas');
+      QRCode.toCanvas(canvas, url, { width: 200, margin: 1 }, function (err) {
+        if (err) console.error(err);
+      });
+    }
+
+    document.getElementById('downloadQrBtn').onclick = () => {
+      const canvas = document.getElementById('qrCanvas');
+      const link = document.createElement('a');
+      link.download = `${currentShop.slug}-qr.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+
+    document.getElementById('saveShopBtn').onclick = async () => {
+      const slug = document.getElementById('slug').value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+      if (!slug) return showMessage('Slug is required.', true);
+
+      const updates = {
+        shop_name: document.getElementById('shop_name').value.trim(),
+        slug,
+        whatsapp_number: document.getElementById('whatsapp_number').value.trim(),
+        bank_name: document.getElementById('bank_name').value.trim(),
+        account_number: document.getElementById('account_number').value.trim(),
+        account_name: document.getElementById('account_name').value.trim(),
+        payment_link: document.getElementById('payment_link').value.trim(),
+        pickup_note: document.getElementById('pickup_note').value.trim(),
+        show_bank: document.getElementById('show_bank').checked,
+        show_link: document.getElementById('show_link').checked,
+        show_pickup: document.getElementById('show_pickup').checked
+      };
+
+      const { data, error } = await supabase
+        .from('shops')
+        .update(updates)
+        .eq('id', currentUser.id)
+        .select()
+        .single();
+
+      if (error) return showMessage('Error: ' + error.message, true);
+
+      currentShop = data;
+      updateShareBox(data);
+      showMessage('Shop settings saved!');
+    };
+
+    document.getElementById('addProductBtn').onclick = async () => {
+      const name = document.getElementById('p_name').value.trim();
+      const price = parseFloat(document.getElementById('p_price').value);
+      const description = document.getElementById('p_desc').value.trim();
+      const fileInput = document.getElementById('p_file');
+
+      if (!name || isNaN(price)) {
+        return showMessage('Product name and price are required.', true);
+      }
+
+      let image_url = null;
+
+      if (fileInput.files.length > 0) {
+        const file = fileInput.files[0];
+        const filePath = `${currentUser.id}/${Date.now()}-${file.name.replace(/\s+/g, '-')}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('product-images')
+          .upload(filePath, file);
+
+        if (uploadErr) {
+          return showMessage('Image upload failed: ' + uploadErr.message, true);
+        }
+
+        const { data: urlData } = supabase.storage
+          .from('product-images')
+          .getPublicUrl(filePath);
+
+        image_url = urlData.publicUrl;
+      }
+
+      const { error } = await supabase.from('products').insert({
+        shop_id: currentUser.id,
+        name,
+        price,
+        description,
+        image_url
+      });
+
+      if (error) return showMessage(error.message, true);
+
+      document.getElementById('p_name').value = '';
+      document.getElementById('p_price').value = '';
+      document.getElementById('p_desc').value = '';
+      document.getElementById('p_file').value = '';
+      showMessage('Product added!');
+      loadProducts();
+    };
+
+    async function loadProducts() {
+      const list = document.getElementById('productList');
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('shop_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        list.innerHTML = `<p class="muted">${error.message}</p>`;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        list.innerHTML = `<p class="muted">No products yet. Add your first product above.</p>`;
+        return;
+      }
+
+      list.innerHTML = data.map(p => `
+        <div class="product-card">
+          ${p.image_url
+            ? `<img src="${p.image_url}" class="product-img" alt="">`
+            : `<div class="product-img"></div>`}
+          <div class="product-info">
+            <strong>${escapeHtml(p.name)}</strong>
+            <div class="price">${formatNaira(p.price)}</div>
+            <div class="muted">${escapeHtml(p.description || '')}</div>
+            <button class="btn-danger btn-small" onclick="deleteProduct('${p.id}')">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.deleteProduct = async (id) => {
+      if (!confirm('Delete this product?')) return;
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) return showMessage(error.message, true);
+      loadProducts();
+    };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    document.getElementById('logoutBtn').onclick = async () => {
+      await supabase.auth.signOut();
+      window.location.href = 'index.html';
+    };
+
+    init();
+  </script>
+</body>
+</html>
