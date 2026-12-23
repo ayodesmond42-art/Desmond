@@ -1,0 +1,111 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f6f7f9;
+  color: #111827;
+  line-height: 1.5;
+}
+.container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 60px;
+}
+.card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+h1, h2, h3 { margin: 0 0 12px; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.25rem; }
+label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+input, textarea, select {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font-size: 1rem;
+  background: #fff;
+}
+textarea { min-height: 80px; resize: vertical; }
+button, .btn {
+  display: inline-block;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 10px;
+  background: #111827;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  margin-top: 12px;
+}
+.btn-whatsapp { background: #25D366; color: #000; }
+.btn-outline { background: #fff; color: #111827; border: 1px solid #d1d5db; }
+.btn-danger { background: #dc2626; }
+.btn-small { width: auto; padding: 8px 12px; font-size: 0.9rem; margin-top: 6px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 140px; }
+.product-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+.product-card:last-child { border-bottom: none; }
+.product-img {
+  width: 88px;
+  height: 88px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #e5e7eb;
+  flex-shrink: 0;
+}
+.product-info { flex: 1; min-width: 0; }
+.price { font-weight: 700; color: #059669; margin: 4px 0; }
+.muted { color: #6b7280; font-size: 0.9rem; }
+.notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin: 10px 0;
+  font-size: 0.92rem;
+}
+.notice-success { background: #dcfce7; color: #166534; }
+.notice-error { background: #fee2e2; color: #991b1b; }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.toggle-row input { width: auto; }
+.qr-box { text-align: center; margin-top: 12px; }
+.qr-box canvas { max-width: 200px; border-radius: 10px; }
+.shop-header {
+  text-align: center;
+  padding: 24px 16px;
+  background: #111827;
+  color: #fff;
+  border-radius: 14px;
+  margin-bottom: 16px;
+}
+.shop-header h1 { margin-bottom: 6px; }
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: #e5e7eb;
+}
+.hidden { display: none !important; }
