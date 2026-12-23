@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container" id="app">
+    <p class="muted">Loading shop...</p>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    const supabase = window.supabase.createClient(
+      window.OJALINK_CONFIG.SUPABASE_URL,
+      window.OJALINK_CONFIG.SUPABASE_KEY
+    );
+
+    function formatNaira(num) {
+      return '₦' + Number(num || 0).toLocaleString('en-NG');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function cleanWhatsApp(phone) {
+      let digits = String(phone || '').replace(/\D/g, '');
+      if (digits.startsWith('0') && digits.length === 11) {
+        digits = '234' + digits.slice(1);
+      }
+      return digits;
+    }
+
+    function getSlug() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('slug')) return params.get('slug');
+
+      // Also support clean /shop/my-slug path
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      if (parts[0] === 'shop' && parts[1]) return parts[1];
+      return '';
+    }
+
+    async function loadShop() {
+      const slug = getSlug();
+      const app = document.getElementById('app');
+
+      if (!slug) {
+        app.innerHTML = `<div class="card"><h2>Shop link missing</h2><p class="muted">Open a valid shop link like /shop/your-shop-name.</p></div>`;
+        return;
+      }
+
+      const { data: shop, error: shopErr } = await supabase
+        .from('shops')
+        .select('*')
+        .eq('slug', slug)
+        .maybeSingle();
+
+      if (shopErr || !shop) {
+        app.innerHTML = `<div class="card"><h2>Shop not found</h2><p class="muted">This storefront does not exist or the link was changed.</p></div>`;
+        return;
+      }
+
+      document.title = shop.shop_name + ' — Order on WhatsApp';
+
+      const { data: products } = await supabase
+        .from('products')
+        .select('*')
+        .eq('shop_id', shop.id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
+
+      const waPhone = cleanWhatsApp(shop.whatsapp_number);
+      const generalWa = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(`Hello ${shop.shop_name}, I want to ask about your products.`)}`
+        : '';
+
+      const productHtml = (products && products.length)
+        ? products.map(p => {
+            const msg = `Hello ${shop.shop_name}, I am interested in "${p.name}" (${formatNaira(p.price)}). Is it available?`;
+            const waLink = waPhone
+              ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+              : '#';
+            return `
+              <div class="product-card">
+                ${p.image_url
+                  ? `<img src="${p.image_url}" class="product-img" alt="${escapeHtml(p.name)}">`
+                  : `<div class="product-img"></div>`}
+                <div class="product-info">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  <div class="price">${formatNaira(p.price)}</div>
+                  ${p.description ? `<div class="muted">${escapeHtml(p.description)}</div>` : ''}
+                  ${waPhone
+                    ? `<a class="btn btn-whatsapp btn-small" href="${waLink}" target="_blank">Ask on WhatsApp</a>`
+                    : ''}
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `<p class="muted">No products listed yet.</p>`;
+
+      let paymentHtml = '';
+
+      if (shop.show_bank && shop.account_number) {
+        paymentHtml += `
+          <div class="card">
+            <h3>Bank Transfer</h3>
+            <p style="margin:4px 0;"><strong>Bank:</strong> ${escapeHtml(shop.bank_name || '')}</p>
+            <p style="margin:4px 0;"><strong>Account Number:</strong> ${escapeHtml(shop.account_number)}</p>
+            <p style="margin:4px 0;"><strong>Account Name:</strong> ${escapeHtml(shop.account_name || '')}</p>
+            <button class="btn-small" onclick="copyAccount('${escapeHtml(shop.account_number)}')">Copy Account Number</button>
+          </div>
+        `;
+      }
+
+      if (shop.show_link && shop.payment_link) {
+        paymentHtml += `
+          <div class="card">
+            <h3>Pay Online</h3>
+            <a class="btn btn-whatsapp" href="${escapeHtml(shop.payment_link)}" target="_blank">Pay with Card / Transfer</a>
+          </div>
+        `;
+      }
+
+      if (shop.show_pickup && shop.pickup_note) {
+        paymentHtml += `
+          <div class="card">
+            <h3>Pickup & Delivery</h3>
+            <p class="muted" style="white-space:pre-line;">${escapeHtml(shop.pickup_note)}</p>
+          </div>
+        `;
+      }
+
+      app.innerHTML = `
+        <div class="shop-header">
+          <h1>${escapeHtml(shop.shop_name)}</h1>
+          ${generalWa ? `<a class="btn btn-whatsapp btn-small" href="${generalWa}" target="_blank">Chat on WhatsApp</a>` : ''}
+        </div>
+
+        <div class="card">
+          <h2>Products</h2>
+          ${productHtml}
+        </div>
+
+        ${paymentHtml}
+      `;
+    }
+
+    window.copyAccount = async (num) => {
+      try {
+        await navigator.clipboard.writeText(num);
+        alert('Account number copied: ' + num);
+      } catch {
+        alert('Account number: ' + num);
+      }
+    };
+
+    loadShop();
+  </script>
+</body>
+</html>
