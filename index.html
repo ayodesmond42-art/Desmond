@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OjaLink — Your Shop in One QR Link</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="card" style="text-align:center;">
+      <h1>OjaLink</h1>
+      <p class="muted">Turn your products into a QR shop link. Customers tap and message you on WhatsApp with the exact item already written.</p>
+    </div>
+
+    <div class="card">
+      <h2 id="formTitle">Seller Sign Up</h2>
+      <div id="message"></div>
+
+      <div id="signupFields">
+        <label>Shop Name</label>
+        <input id="shopName" placeholder="e.g. Desmond Phone Accessories">
+      </div>
+
+      <label>Email</label>
+      <input id="email" type="email" placeholder="you@example.com">
+
+      <label>Password</label>
+      <input id="password" type="password" placeholder="At least 6 characters">
+
+      <button id="authBtn">Create Account</button>
+      <button class="btn-outline" id="switchModeBtn" type="button">Already have an account? Log in</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    const supabase = window.supabase.createClient(
+      window.OJALINK_CONFIG.SUPABASE_URL,
+      window.OJALINK_CONFIG.SUPABASE_KEY
+    );
+
+    let isLoginMode = false;
+    const formTitle = document.getElementById('formTitle');
+    const signupFields = document.getElementById('signupFields');
+    const authBtn = document.getElementById('authBtn');
+    const switchModeBtn = document.getElementById('switchModeBtn');
+    const message = document.getElementById('message');
+
+    function showMessage(text, isError = true) {
+      message.innerHTML = `<div class="notice ${isError ? 'notice-error' : 'notice-success'}">${text}</div>`;
+    }
+
+    // If already logged in, go to dashboard
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) window.location.href = 'dashboard.html';
+    });
+
+    switchModeBtn.onclick = () => {
+      isLoginMode = !isLoginMode;
+      formTitle.textContent = isLoginMode ? 'Seller Login' : 'Seller Sign Up';
+      signupFields.classList.toggle('hidden', isLoginMode);
+      authBtn.textContent = isLoginMode ? 'Log In' : 'Create Account';
+      switchModeBtn.textContent = isLoginMode
+        ? "Don't have an account? Sign up"
+        : 'Already have an account? Log in';
+      message.innerHTML = '';
+    };
+
+    function makeSlug(text) {
+      return text.toLowerCase().trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    }
+
+    authBtn.onclick = async () => {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!email || !password) {
+        return showMessage('Please enter email and password.');
+      }
+
+      authBtn.disabled = true;
+
+      if (isLoginMode) {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        authBtn.disabled = false;
+        if (error) return showMessage(error.message);
+        window.location.href = 'dashboard.html';
+      } else {
+        const shopName = document.getElementById('shopName').value.trim();
+        if (!shopName) {
+          authBtn.disabled = false;
+          return showMessage('Please enter your shop name.');
+        }
+
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        authBtn.disabled = false;
+
+        if (error) return showMessage(error.message);
+
+        if (!data.session) {
+          return showMessage('Account created! Check your email to confirm, then log in.', false);
+        }
+
+        // Create default shop record
+        const slug = makeSlug(shopName) + '-' + Math.floor(Math.random() * 900 + 100);
+        const { error: shopError } = await supabase.from('shops').insert({
+          id: data.user.id,
+          shop_name: shopName,
+          slug: slug
+        });
+
+        if (shopError) {
+          return showMessage('Account created, but shop setup failed: ' + shopError.message);
+        }
+
+        window.location.href = 'dashboard.html';
+      }
+    };
+  </script>
+</body>
+</html>
